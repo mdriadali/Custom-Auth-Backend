@@ -1,1 +1,34 @@
-node_modules
+# Dependencies
+node_modules/
+/dist
+/build
+/coverage
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# TypeScript cache
+.tsbuildinfo
+
+# Editor/OS files
+.idea/
+.vscode/launch.json
+*.iml
+.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Optional: if you have a specific logs folder
+logs/
+*.log
+
+# Test output, if applicable
+test-output/
+
+# Prisma generated client, if applicable
+# gen-prisma-client/ 
