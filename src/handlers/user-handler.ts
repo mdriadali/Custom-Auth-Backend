@@ -3,7 +3,8 @@ import { pool } from "../mysql/connection"
 import { GET_USER_BY_EMAIL, GET_USER_BY_ID } from "../mysql/queries"
 import { INSART_USER_STATEMENT } from "../mysql/mutations"
 import bcrypt from "bcrypt"
-import { generateJwtToken } from "../token/jwt-token-manager"
+import { generateJwtToken, saveRefreshToken } from "../token/jwt-token-manager"
+import { encryptData } from "../encryption"
 
 const getUserBy = async (by: "email" | "id", value: string) => {
     try {
@@ -13,7 +14,7 @@ const getUserBy = async (by: "email" | "id", value: string) => {
         )
         //@ts-ignore
         const user = result[0][0]
-        console.log("user retrived: ",user)
+        console.log("user retrived: ", user)
         return user
     } catch (error) {
         console.log("Error while retrieving user: ", error)
@@ -21,9 +22,59 @@ const getUserBy = async (by: "email" | "id", value: string) => {
     }
 }
 
-const setAuthTokens=(id:string,email:string,res:Response)=>{
-const accessToken=generateJwtToken(id,email,"access")
-const refreshToken=generateJwtToken(id,email,"refresh")
+const setCookies = (accessToken: string, refreshToken: string, res: Response) => {
+
+    res.clearCookie('access_token', {
+        domain: "localhost",
+        httpOnly: true,
+        path: "/"
+    })
+
+
+    res.clearCookie('refresh_token', {
+        domain: "localhost",
+        httpOnly: true,
+        path: "/"
+    })
+
+    const expiryAccessToken = new Date(new Date().getTime() + 60 * 60 * 1000)
+    const expiryRefreshToken = new Date(new Date().getTime() + 7 * 24 * 60 * 60 * 1000)
+
+    res.cookie("access_token", accessToken, {
+        domain: "localhost",
+        httpOnly: true,
+        path: "/",
+        expires: expiryAccessToken,
+        sameSite: "lax"
+    })
+
+
+    res.cookie("refresh_token", refreshToken, {
+        domain: "localhost",
+        httpOnly: true,
+        path: "/",
+        expires: expiryRefreshToken,
+        sameSite: "lax"
+    })
+
+    return
+
+}
+
+const setAuthTokens = async (id: string, email: string, res: Response) => {
+    try {
+        const accessToken = generateJwtToken(id, email, "access")
+        const refreshToken = generateJwtToken(id, email, "refresh")
+        const encryptedToken = encryptData(refreshToken)
+        await saveRefreshToken(refreshToken, encryptedToken)
+        setCookies(accessToken, encryptedToken, res)
+
+    } catch (error) {
+        console.log("Error while setting auth tokens")
+        throw error
+    }
+
+
 }
 
 
@@ -79,8 +130,9 @@ const registerUser = async (req: Request, res: Response,) => {
 
         console.log("user inserted: ", result)
 
+        // await setAuthTokens(String(result.insertId), email, res)
 
-        return res.status(200).json({ message: "User inserted", user: result })
+        return res.status(200).json({ message: "User created", user: result })
 
 
     } catch (error) {
@@ -104,18 +156,8 @@ const loginUser = async (req: Request, res: Response,) => {
             return res.status(422).json({ message: "Data missing" })
         }
 
-         const user = await getUserBy("email", email)
+        const user = await getUserBy("email", email)
 
-        // if (user) {
-        //     return res.status(404).json({ message: `User already exists with id: ${user.id} ` })
-        // }
-
-        // const conn = await pool.getConnection()
-        // const result = await conn.query(GET_USER_BY_EMAIL, [email])
-
-        // console.log("user retrieved: ", result)
-        // //@ts-ignore
-        // const user = result[0][0]
 
         if (!user) {
             return res.status(401).json({ message: "user not found" })
@@ -127,8 +169,10 @@ const loginUser = async (req: Request, res: Response,) => {
             return res.status(401).json({ message: "Invalid Password" })
         }
 
+        await setAuthTokens(String(user.id), email, res)
 
-        return res.status(200).json({ message: "User retrieved", user: user})
+
+        return res.status(200).json({ message: "User retrieved", user: user })
 
 
     } catch (error) {
